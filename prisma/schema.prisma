@@ -1,0 +1,174 @@
+// Family takeaway/delivery app schema.
+// PostgreSQL in all environments. Point DATABASE_URL at a managed Postgres
+// (Neon, Supabase) for prod and either a local Postgres or a Neon dev branch
+// for local development.
+//
+// "Enum" fields are plain strings constrained by TypeScript union types in
+// src/lib/types.ts — kept this way for portability and easy migration history.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ──────────────── Identity ────────────────
+
+model User {
+  id        String   @id @default(cuid())
+  phone     String   @unique
+  name      String?
+  // Role: "CUSTOMER" | "ADMIN" | "DELIVERY"
+  role      String   @default("CUSTOMER")
+  createdAt DateTime @default(now())
+
+  addresses        Address[]
+  orders           Order[]   @relation("CustomerOrders")
+  deliveriesDriven Order[]   @relation("DeliveryDriver")
+}
+
+model OtpRequest {
+  id        String   @id @default(cuid())
+  phone     String
+  codeHash  String   // sha256 of the 6-digit code
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  consumed  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([phone, createdAt])
+}
+
+model Address {
+  id        String  @id @default(cuid())
+  userId    String
+  label     String? // "Home", "Office"
+  line1     String
+  line2     String?
+  landmark  String?
+  pincode   String?
+  city      String?
+  isDefault Boolean @default(false)
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders Order[]
+
+  @@index([userId])
+}
+
+// ──────────────── Menu (changes daily) ────────────────
+
+model MenuDay {
+  id        String   @id @default(cuid())
+  date      DateTime @unique // start of day, local
+  published Boolean  @default(false)
+  note      String?
+  createdAt DateTime @default(now())
+
+  items MenuItem[]
+}
+
+model MenuItem {
+  id          String  @id @default(cuid())
+  menuDayId   String
+  name        String
+  description String?
+  priceMinor  Int     // price in paise (₹100.50 -> 10050)
+  category    String?
+  emoji       String?
+  imageUrl    String?
+  available   Boolean @default(true)
+  stockLeft   Int?    // null = unlimited; counts down with each ordered qty
+  position    Int     @default(0)
+
+  menuDay    MenuDay     @relation(fields: [menuDayId], references: [id], onDelete: Cascade)
+  orderItems OrderItem[]
+
+  @@index([menuDayId, position])
+}
+
+// ──────────────── Orders ────────────────
+
+model Order {
+  id              String   @id @default(cuid())
+  shortCode       String   @unique // human-friendly receipt code
+
+  customerId      String
+  customer        User     @relation("CustomerOrders", fields: [customerId], references: [id])
+
+  // Fulfillment: "DELIVERY" | "PICKUP"
+  fulfillment     String
+  // SlotKind: "ASAP" | "SCHEDULED"
+  slotKind        String
+  scheduledFor    DateTime?
+
+  addressId       String?
+  address         Address?  @relation(fields: [addressId], references: [id])
+
+  // Money in paise — never floats.
+  subtotalMinor    Int
+  deliveryFeeMinor Int @default(0)
+  totalMinor       Int
+
+  // PaymentMethod: "COD" | "RAZORPAY"
+  paymentMethod   String
+  // PaymentStatus: "PENDING" | "PAID" | "FAILED" | "REFUNDED"
+  paymentStatus   String   @default("PENDING")
+  rzpOrderId      String?
+  rzpPaymentId    String?
+
+  // OrderStatus: "PLACED" | "ACCEPTED" | "PREPARING" | "READY"
+  //            | "OUT_FOR_DELIVERY" | "DELIVERED" | "PICKED_UP" | "CANCELLED"
+  status          String   @default("PLACED")
+  notes           String?
+  cancelReason    String?
+
+  driverId        String?
+  driver          User?    @relation("DeliveryDriver", fields: [driverId], references: [id])
+
+  createdAt       DateTime @default(now())
+  acceptedAt      DateTime?
+  readyAt         DateTime?
+  dispatchedAt    DateTime?
+  completedAt     DateTime?
+
+  items OrderItem[]
+
+  @@index([status, createdAt])
+  @@index([customerId, createdAt])
+  @@index([driverId, status])
+}
+
+model OrderItem {
+  id           String @id @default(cuid())
+  orderId      String
+  menuItemId   String?
+  // Snapshot fields keep historical orders stable across menu edits.
+  nameSnapshot String
+  priceMinor   Int
+  quantity     Int
+
+  order    Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItem MenuItem? @relation(fields: [menuItemId], references: [id])
+
+  @@index([orderId])
+}
+
+// ──────────────── Settings ────────────────
+
+// Single-row settings table. Use `key = "singleton"`.
+model Setting {
+  key                 String  @id
+  restaurantName      String  @default("Family Kitchen")
+  acceptingOrders     Boolean @default(true)
+  deliveryFeeMinor    Int     @default(3000)
+  minOrderMinor       Int     @default(15000)
+  deliveryRadiusKm    Int     @default(5)
+  slotWindows         String  @default("12:00-13:00,13:00-14:00,19:00-20:00,20:00-21:00")
+  slotCutoffMinutes   Int     @default(60)
+  asapPrepMinutes     Int     @default(30)
+  contactPhone        String?
+}
