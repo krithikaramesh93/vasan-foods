@@ -1,4 +1,4 @@
-// Edge middleware: protects /admin and /delivery routes.
+// Edge middleware: protects /admin routes.
 // Verifies the session JWT directly (no DB call), so this stays fast.
 
 import { NextRequest, NextResponse } from "next/server";
@@ -31,19 +31,9 @@ export async function middleware(req: NextRequest) {
       return NextResponse.redirect(url);
     }
   }
-  if (pathname.startsWith("/delivery")) {
-    const role = await readRole(req);
-    if (role !== "DELIVERY" && role !== "ADMIN") {
-      const url = req.nextUrl.clone();
-      url.pathname = "/login";
-      url.searchParams.set("next", pathname);
-      url.searchParams.set("as", "delivery");
-      return NextResponse.redirect(url);
-    }
-  }
   return NextResponse.next();
 }
 
 export const config = {
-  matcher: ["/admin/:path*", "/delivery/:path*"],
+  matcher: ["/admin/:path*"],
 };

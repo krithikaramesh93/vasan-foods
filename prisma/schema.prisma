@@ -150,6 +150,8 @@ model OrderItem {
   nameSnapshot String
   priceMinor   Int
   quantity     Int
+  // Kitchen tick-off: true once the staff has packed this line for the order.
+  packed       Boolean @default(false)
 
   order    Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
   menuItem MenuItem? @relation(fields: [menuItemId], references: [id])

@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import useSWR from "swr";
 import { rupees } from "@/lib/format";
 
 type Item = {
   id: string; name: string; description: string | null; priceMinor: number;
-  category: string | null; emoji: string | null; available: boolean; stockLeft: number | null; position: number;
+  category: string | null; emoji: string | null; imageUrl: string | null;
+  available: boolean; stockLeft: number | null; position: number;
 };
 type Day = { id: string; date: string; published: boolean; note: string | null; items: Item[] };
 
@@ -112,6 +113,9 @@ function NoteEditor({ value, onSave }: { value: string; onSave: (v: string) => P
 
 function ItemRow({ item, onChanged }: { item: Item; onChanged: () => Promise<unknown> }) {
   const [busy, setBusy] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
   const update = async (data: Partial<Item>) => {
     setBusy(true);
     await fetch(`/api/admin/menu/items/${item.id}`, {
@@ -125,14 +129,56 @@ function ItemRow({ item, onChanged }: { item: Item; onChanged: () => Promise<unk
     await fetch(`/api/admin/menu/items/${item.id}`, { method: "DELETE" });
     await onChanged(); setBusy(false);
   };
+  const onFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // allow re-uploading the same file later
+    if (!file) return;
+    setBusy(true); setUploadError(null);
+    const fd = new FormData();
+    fd.append("file", file);
+    const r = await fetch(`/api/admin/menu/items/${item.id}/image`, { method: "POST", body: fd });
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      setUploadError(j.error ?? "Upload failed");
+    }
+    await onChanged(); setBusy(false);
+  };
+  const removePhoto = async () => {
+    if (!confirm("Remove the photo?")) return;
+    setBusy(true);
+    await fetch(`/api/admin/menu/items/${item.id}/image`, { method: "DELETE" });
+    await onChanged(); setBusy(false);
+  };
+
   return (
     <tr className="border-t border-stone-100">
       <td className="px-3 py-2">
-        <div className="flex items-center gap-2">
-          <span className="text-lg">{item.emoji ?? "🍽️"}</span>
-          <div>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={busy}
+            title={item.imageUrl ? "Replace photo" : "Upload photo"}
+            className="relative w-12 h-12 rounded-xl bg-orange-50 ring-1 ring-stone-200 flex items-center justify-center overflow-hidden hover:ring-brand-400 transition shrink-0"
+          >
+            {item.imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={item.imageUrl} alt={item.name} className="w-full h-full object-cover" />
+            ) : (
+              <span className="text-xl">{item.emoji ?? "📷"}</span>
+            )}
+            <span className="absolute inset-0 bg-black/0 hover:bg-black/40 text-white text-xs flex items-center justify-center transition opacity-0 hover:opacity-100">
+              {item.imageUrl ? "Change" : "Add"}
+            </span>
+          </button>
+          <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={onFile} />
+          <div className="min-w-0">
             <p className="font-medium">{item.name}</p>
             {item.description && <p className="text-xs text-stone-500 truncate max-w-xs">{item.description}</p>}
+            {item.imageUrl && (
+              <button onClick={removePhoto} disabled={busy} className="text-[11px] text-red-700 hover:underline">Remove photo</button>
+            )}
+            {uploadError && <p className="text-[11px] text-red-700">{uploadError}</p>}
           </div>
         </div>
       </td>

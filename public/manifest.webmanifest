@@ -1,7 +1,7 @@
 {
-  "name": "Vasan Foods",
-  "short_name": "Vasan Foods",
-  "description": "Order takeaway and delivery from Vasan Foods",
+  "name": "Vasan Samayal",
+  "short_name": "Vasan Samayal",
+  "description": "Order takeaway and delivery from Vasan Samayal",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#fff7ed",

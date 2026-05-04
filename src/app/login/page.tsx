@@ -56,7 +56,7 @@ export default function LoginPage() {
       <div className="card w-full max-w-md p-6">
         <div className="text-3xl mb-2">🍴</div>
         <h1 className="text-xl font-bold">
-          {as === "admin" ? "Sign in as owner" : as === "delivery" ? "Sign in as delivery" : "Sign in"}
+          {as === "admin" ? "Restaurant sign in" : "Sign in"}
         </h1>
         <p className="text-sm text-stone-600 mt-1">
           We'll send a one-time code to your mobile number.

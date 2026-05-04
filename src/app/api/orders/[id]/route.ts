@@ -15,7 +15,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
     },
   });
   if (!order) return json({ error: "Not found" }, { status: 404 });
-  // Customers can only see their own orders. Admin/delivery can see all.
+  // Customers can only see their own orders. Admin sees all.
   if (session.role === "CUSTOMER" && order.customerId !== session.userId) return forbidden();
   return json({ order });
 }

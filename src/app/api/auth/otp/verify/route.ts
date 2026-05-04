@@ -3,6 +3,7 @@ import { verifyOtp } from "@/lib/otp";
 import { setSessionCookie } from "@/lib/session";
 import { badRequest, json } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
+import type { Role } from "@/lib/types";
 
 export async function POST(req: NextRequest) {
   const { phone, code, name } = await req.json().catch(() => ({}));
@@ -21,7 +22,7 @@ export async function POST(req: NextRequest) {
   await setSessionCookie({
     userId: user.id,
     phone: user.phone,
-    role: user.role,
+    role: user.role as Role,
     name: user.name,
   });
 

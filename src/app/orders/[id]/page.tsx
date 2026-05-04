@@ -6,36 +6,39 @@ import Link from "next/link";
 import SiteHeader from "@/components/SiteHeader";
 import { rupees, shortTime } from "@/lib/format";
 import { STATUS_LABEL, isTerminal } from "@/lib/orders";
+import { realtimeAvailable, useRealtime } from "@/lib/realtime-client";
+import type { OrderStatus } from "@/lib/types";
 
 type Order = {
-  id: string; shortCode: string; status: keyof typeof STATUS_LABEL;
-  fulfillment: "DELIVERY" | "PICKUP"; slotKind: "ASAP" | "SCHEDULED"; scheduledFor: string | null;
-  paymentMethod: "COD" | "RAZORPAY"; paymentStatus: "PENDING" | "PAID" | "FAILED" | "REFUNDED";
+  id: string; shortCode: string; status: OrderStatus;
+  slotKind: "ASAP" | "SCHEDULED"; scheduledFor: string | null;
+  paymentStatus: "PENDING" | "PAID" | "FAILED" | "REFUNDED";
   subtotalMinor: number; deliveryFeeMinor: number; totalMinor: number;
   notes: string | null; createdAt: string;
-  acceptedAt: string | null; readyAt: string | null; dispatchedAt: string | null; completedAt: string | null;
+  acceptedAt: string | null; dispatchedAt: string | null; completedAt: string | null;
   items: { id: string; nameSnapshot: string; priceMinor: number; quantity: number }[];
   address: { line1: string; line2: string | null; landmark: string | null; city: string | null; pincode: string | null } | null;
-  driver: { name: string | null; phone: string } | null;
 };
 
 const fetcher = (url: string) => fetch(url).then((r) => r.json());
 
-const STEPS_DELIVERY: (keyof typeof STATUS_LABEL)[] = ["PLACED", "ACCEPTED", "PREPARING", "READY", "OUT_FOR_DELIVERY", "DELIVERED"];
-const STEPS_PICKUP:   (keyof typeof STATUS_LABEL)[] = ["PLACED", "ACCEPTED", "PREPARING", "READY", "PICKED_UP"];
+const STEPS: OrderStatus[] = ["PLACED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
 
 export default function OrderTrackingPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
-  const { data, error } = useSWR<{ order: Order }>(`/api/orders/${id}`, fetcher, {
-    refreshInterval: (latest) => (latest?.order && isTerminal(latest.order.status) ? 0 : 8000),
+  const { data, error, mutate } = useSWR<{ order: Order }>(`/api/orders/${id}`, fetcher, {
+    refreshInterval: (latest) => {
+      if (latest?.order && isTerminal(latest.order.status)) return 0;
+      return realtimeAvailable() ? 60000 : 8000;
+    },
   });
+  useRealtime(`order-${id}`, ["status-changed"], () => mutate());
 
   if (error) return <Shell><p className="text-red-700">Failed to load order.</p></Shell>;
   if (!data) return <Shell><p className="text-stone-500">Loading…</p></Shell>;
 
   const o = data.order;
-  const steps = o.fulfillment === "DELIVERY" ? STEPS_DELIVERY : STEPS_PICKUP;
-  const currentIndex = o.status === "CANCELLED" ? -1 : steps.indexOf(o.status);
+  const currentIndex = o.status === "CANCELLED" ? -1 : STEPS.indexOf(o.status);
 
   return (
     <Shell>
@@ -49,7 +52,7 @@ export default function OrderTrackingPage({ params }: { params: Promise<{ id: st
             <p className="text-sm text-stone-500">{shortTime(o.createdAt)}</p>
           </div>
           <p className="text-stone-700 mt-1">
-            {o.fulfillment === "DELIVERY" ? "🛵 Delivery" : "🏪 Pickup"}
+            🛵 Delivery
             {" · "}
             {o.slotKind === "ASAP" ? "ASAP" : `Scheduled for ${shortTime(o.scheduledFor!)}`}
           </p>
@@ -63,7 +66,7 @@ export default function OrderTrackingPage({ params }: { params: Promise<{ id: st
           <div className="card p-4">
             <h2 className="font-semibold mb-3">Status</h2>
             <ol className="space-y-3">
-              {steps.map((s, i) => {
+              {STEPS.map((s, i) => {
                 const done = i <= currentIndex;
                 const active = i === currentIndex && !isTerminal(o.status);
                 return (
@@ -79,13 +82,9 @@ export default function OrderTrackingPage({ params }: { params: Promise<{ id: st
                 );
               })}
             </ol>
-            {o.status === "OUT_FOR_DELIVERY" && o.driver && (
-              <div className="mt-4 p-3 rounded-xl bg-violet-50 border border-violet-100 flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-violet-900 font-medium">{o.driver.name ?? "Your delivery"}</p>
-                  <p className="text-xs text-violet-700">is on the way</p>
-                </div>
-                <a href={`tel:${o.driver.phone}`} className="btn-primary text-sm">📞 Call</a>
+            {o.status === "OUT_FOR_DELIVERY" && (
+              <div className="mt-4 p-3 rounded-xl bg-violet-50 border border-violet-100">
+                <p className="text-sm text-violet-900 font-medium">Your order is on its way 🛵</p>
               </div>
             )}
           </div>
@@ -103,7 +102,7 @@ export default function OrderTrackingPage({ params }: { params: Promise<{ id: st
           </ul>
           <div className="border-t border-stone-200 mt-2 pt-2 text-sm space-y-1">
             <Row label="Subtotal" value={rupees(o.subtotalMinor)} />
-            <Row label={o.fulfillment === "DELIVERY" ? "Delivery fee" : "Pickup"} value={rupees(o.deliveryFeeMinor)} />
+            <Row label="Delivery fee" value={rupees(o.deliveryFeeMinor)} />
             <Row label="Total" value={rupees(o.totalMinor)} bold />
           </div>
           {o.notes && <p className="text-xs text-stone-600 mt-2 italic">"{o.notes}"</p>}
@@ -111,7 +110,7 @@ export default function OrderTrackingPage({ params }: { params: Promise<{ id: st
 
         {o.address && (
           <div className="card p-4">
-            <h2 className="font-semibold mb-1">Delivery to</h2>
+            <h2 className="font-semibold mb-1">Delivering to</h2>
             <p className="text-sm text-stone-700">
               {o.address.line1}{o.address.line2 ? `, ${o.address.line2}` : ""}
             </p>
@@ -122,10 +121,10 @@ export default function OrderTrackingPage({ params }: { params: Promise<{ id: st
         <div className="card p-4">
           <h2 className="font-semibold mb-1">Payment</h2>
           <p className="text-sm">
-            {o.paymentMethod === "COD" ? "Cash on delivery / pickup" : "Online (UPI/Card)"}
+            💵 Cash on delivery
             {" · "}
             <span className={o.paymentStatus === "PAID" ? "text-emerald-700 font-medium" : "text-amber-700"}>
-              {o.paymentStatus === "PAID" ? "Paid" : o.paymentStatus.charAt(0) + o.paymentStatus.slice(1).toLowerCase()}
+              {o.paymentStatus === "PAID" ? "Paid" : "Pay on delivery"}
             </span>
           </p>
         </div>
@@ -136,14 +135,12 @@ export default function OrderTrackingPage({ params }: { params: Promise<{ id: st
   );
 }
 
-function timestampFor(o: Order, s: keyof typeof STATUS_LABEL): string | null {
+function timestampFor(o: Order, s: OrderStatus): string | null {
   switch (s) {
     case "PLACED": return o.createdAt;
-    case "ACCEPTED": return o.acceptedAt;
-    case "READY": return o.readyAt;
+    case "PREPARING": return o.acceptedAt;
     case "OUT_FOR_DELIVERY": return o.dispatchedAt;
-    case "DELIVERED":
-    case "PICKED_UP": return o.completedAt;
+    case "DELIVERED": return o.completedAt;
     default: return null;
   }
 }

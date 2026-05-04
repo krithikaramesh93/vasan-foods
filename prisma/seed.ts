@@ -9,7 +9,6 @@ function startOfToday(): Date {
 }
 
 async function main() {
-  // Settings (singleton)
   const restaurantName = process.env.NEXT_PUBLIC_RESTAURANT_NAME ?? "Family Kitchen";
   await prisma.setting.upsert({
     where: { key: "singleton" },
@@ -17,22 +16,17 @@ async function main() {
     update: { restaurantName },
   });
 
-  // Bootstrap admin + delivery users (login via OTP using these phone numbers).
+  // Bootstrap the restaurant (admin) account. Customers self-register on first OTP login.
   const adminPhone = process.env.SEED_ADMIN_PHONE ?? "9999900001";
-  const deliveryPhone = process.env.SEED_DELIVERY_PHONE ?? "9999900002";
-
   await prisma.user.upsert({
     where: { phone: adminPhone },
-    create: { phone: adminPhone, name: "Owner", role: "ADMIN" },
+    create: { phone: adminPhone, name: "Restaurant", role: "ADMIN" },
     update: { role: "ADMIN" },
   });
-  await prisma.user.upsert({
-    where: { phone: deliveryPhone },
-    create: { phone: deliveryPhone, name: "Delivery", role: "DELIVERY" },
-    update: { role: "DELIVERY" },
-  });
 
-  // Today's menu — published, with a few sample items so the storefront isn't empty.
+  // Demote any leftover non-customer/admin users from earlier schema versions.
+  await prisma.user.updateMany({ where: { role: { notIn: ["CUSTOMER", "ADMIN"] } }, data: { role: "CUSTOMER" } });
+
   const today = startOfToday();
   const menuDay = await prisma.menuDay.upsert({
     where: { date: today },
@@ -40,7 +34,6 @@ async function main() {
     update: { published: true },
   });
 
-  // Wipe + reseed today's items so re-running stays idempotent.
   await prisma.menuItem.deleteMany({ where: { menuDayId: menuDay.id } });
   await prisma.menuItem.createMany({
     data: [
@@ -56,16 +49,10 @@ async function main() {
   });
 
   console.log("Seeded.");
-  console.log(`  Admin phone:    ${adminPhone}  → log in at /login, then visit /admin`);
-  console.log(`  Delivery phone: ${deliveryPhone}  → log in at /login, then visit /delivery`);
+  console.log(`  Restaurant phone: ${adminPhone}  → Sign in via "Restaurant login" on the home page.`);
   console.log(`  OTP in dev: any 6-digit code works (123456 is convenient).`);
 }
 
 main()
-  .catch((e) => {
-    console.error(e);
-    process.exit(1);
-  })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+  .catch((e) => { console.error(e); process.exit(1); })
+  .finally(async () => { await prisma.$disconnect(); });

@@ -7,7 +7,8 @@ import CartFooter from "@/components/CartFooter";
 
 type MenuItem = {
   id: string; name: string; description: string | null; priceMinor: number;
-  emoji: string | null; category: string | null; available: boolean; stockLeft: number | null;
+  emoji: string | null; imageUrl: string | null;
+  category: string | null; available: boolean; stockLeft: number | null;
 };
 type MenuResponse = {
   accepting: boolean;

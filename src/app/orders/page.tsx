@@ -8,7 +8,7 @@ import { STATUS_LABEL, STATUS_COLOR } from "@/lib/orders";
 
 type OrderRow = {
   id: string; shortCode: string; status: keyof typeof STATUS_LABEL; totalMinor: number;
-  createdAt: string; fulfillment: "DELIVERY" | "PICKUP"; items: { id: string; nameSnapshot: string; quantity: number }[];
+  createdAt: string; items: { id: string; nameSnapshot: string; quantity: number }[];
 };
 
 const fetcher = (url: string) => fetch(url).then(async (r) => {
@@ -37,7 +37,7 @@ export default function MyOrdersPage() {
         <div className="space-y-2">
           {data?.orders?.map((o) => (
             <Link key={o.id} href={`/orders/${o.id}`} className="card p-3 flex items-center gap-3">
-              <div className="text-2xl">{o.fulfillment === "DELIVERY" ? "🛵" : "🏪"}</div>
+              <div className="text-2xl">🛵</div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-baseline justify-between gap-2">
                   <p className="font-semibold">{o.shortCode}</p>

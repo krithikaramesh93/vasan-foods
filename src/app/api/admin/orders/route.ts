@@ -6,12 +6,12 @@ export async function GET() {
   const { error } = await requireRole(["ADMIN"]);
   if (error) return error;
 
-  // Active orders = anything not yet delivered/picked-up/cancelled in the last 24h.
+  // Active = anything not delivered/cancelled, plus the last 24h of completed.
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const orders = await prisma.order.findMany({
     where: {
       OR: [
-        { status: { notIn: ["DELIVERED", "PICKED_UP", "CANCELLED"] } },
+        { status: { notIn: ["DELIVERED", "CANCELLED"] } },
         { completedAt: { gte: since } },
       ],
     },
@@ -20,14 +20,8 @@ export async function GET() {
       items: true,
       address: true,
       customer: { select: { name: true, phone: true } },
-      driver: { select: { id: true, name: true, phone: true } },
     },
   });
 
-  const drivers = await prisma.user.findMany({
-    where: { role: { in: ["DELIVERY", "ADMIN"] } },
-    select: { id: true, name: true, phone: true, role: true },
-  });
-
-  return json({ orders, drivers });
+  return json({ orders });
 }

@@ -10,6 +10,7 @@ type Props = {
     description?: string | null;
     priceMinor: number;
     emoji?: string | null;
+    imageUrl?: string | null;
     available: boolean;
     stockLeft?: number | null;
   };
@@ -27,8 +28,13 @@ export default function MenuItemCard({ item }: Props) {
 
   return (
     <div className={`card p-4 flex gap-3 ${soldOut ? "opacity-60" : ""}`}>
-      <div className="text-3xl shrink-0 leading-none w-12 h-12 rounded-xl bg-orange-100 flex items-center justify-center">
-        {item.emoji ?? "🍽️"}
+      <div className="shrink-0 w-16 h-16 rounded-xl overflow-hidden bg-orange-100 flex items-center justify-center ring-1 ring-orange-100">
+        {item.imageUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={item.imageUrl} alt={item.name} className="w-full h-full object-cover" loading="lazy" />
+        ) : (
+          <span className="text-3xl leading-none">{item.emoji ?? "🍽️"}</span>
+        )}
       </div>
       <div className="flex-1 min-w-0">
         <div className="flex items-baseline justify-between gap-2">
